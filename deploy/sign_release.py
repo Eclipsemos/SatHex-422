@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 import zipfile
 
@@ -17,12 +18,14 @@ def main():
     keys=parser.add_mutually_exclusive_group(required=True)
     keys.add_argument('--private-pem',type=Path)
     keys.add_argument('--dpapi-key',type=Path)
+    keys.add_argument('--pem-stdin',action='store_true',help='read PEM key from standard input')
     args=parser.parse_args()
     if args.dpapi_key:
         import win32crypt
         key=Ed25519PrivateKey.from_private_bytes(win32crypt.CryptUnprotectData(args.dpapi_key.read_bytes(),None,None,None,1)[1])
     else:
-        key=serialization.load_pem_private_key(args.private_pem.read_bytes(),password=None)
+        pem=sys.stdin.buffer.read() if args.pem_stdin else args.private_pem.read_bytes()
+        key=serialization.load_pem_private_key(pem,password=None)
     if not isinstance(key,Ed25519PrivateKey):
         raise ValueError('Ed25519 signing key required')
     public=key.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)

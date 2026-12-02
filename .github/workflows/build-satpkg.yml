@@ -1,0 +1,66 @@
+name: Build X26 algorithm upload package
+
+on:
+  push:
+    branches: [main, feat/satellite-rs422-protocol]
+    paths:
+      - 'algorithms/spaceborne/runtime/**'
+      - 'deploy/spaceborne_capture_job.py'
+      - 'deploy/build_spaceborne_release.py'
+      - 'deploy/sign_release.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/satellite-rs422-protocol'
+    runs-on: ubuntu-24.04-arm
+    environment: x26-release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate release inputs
+        run: |
+          set -eu
+          test "$(uname -m)" = aarch64
+          for file in lte_output_pipeline.py spaceborne_nr.py capture_schema.py lte.json nr-n1-2130p15.json deployed-images.json; do
+            test -s "algorithms/spaceborne/runtime/$file" || { echo "::error::Missing runtime/$file"; exit 1; }
+          done
+          python3 -m compileall -q algorithms/spaceborne/runtime deploy/spaceborne_capture_job.py
+          echo "VERSION=x26-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
+      - name: Install signing dependency
+        run: sudo apt-get update -qq && sudo apt-get install -y python3-cryptography
+      - name: Build ARM64 application release
+        run: python3 deploy/build_spaceborne_release.py algorithms/spaceborne dist --source-only --version "$VERSION"
+      - name: Sign upload file
+        env:
+          PUBLISHER_KEY: ${{ secrets.X26_OTA_SIGNING_KEY_PEM }}
+        run: |
+          set -eu
+          test -n "$PUBLISHER_KEY" || { echo "::error::Configure X26_OTA_SIGNING_KEY_PEM in x26-release"; exit 1; }
+          printf '%s\n' "$PUBLISHER_KEY" | /usr/bin/python3 deploy/sign_release.py dist algorithms/spaceborne/runtime/deployed-images.json "dist/$VERSION.satpkg" --pem-stdin
+      - name: Verify package contents
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+          from gs422.signed_release import validate_image
+          release = Path('dist/release.tar')
+          with zipfile.ZipFile(Path('dist') / (os.environ['VERSION'] + '.satpkg')) as package:
+              assert package.testzip() is None
+              manifest = json.loads(package.read('manifest.json'))
+              assert manifest['version'] == os.environ['VERSION']
+              assert package.read('release.tar') == release.read_bytes()
+              assert hashlib.sha256(release.read_bytes()).hexdigest() == manifest['payload']['sha256']
+              validate_image(release, manifest['payload']['image_id'])
+          PY
+      - name: Upload signed package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ env.VERSION }}
+          path: dist/*.satpkg
+          if-no-files-found: error

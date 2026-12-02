@@ -18,16 +18,22 @@ def main():
     parser.add_argument('bundle',type=Path)
     parser.add_argument('destination',type=Path)
     parser.add_argument('--version', default=VERSION, help='distinct release version and Docker tag')
+    parser.add_argument('--source-only',action='store_true',help='build from tracked runtime/ files and prepared runtime/lte.json without IQ samples or base images')
     args=parser.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}',args.version):
         parser.error('invalid release version')
     root=args.bundle.resolve()
     dest=args.destination.resolve()
     dest.mkdir(exist_ok=False)
-    subprocess.run(['sha256sum','--quiet','-c','SHA256SUMS'],cwd=root,check=True)
-    sys.path.insert(0,str(root/'runtime'))
-    from sathex_decode import lte_config
-    manifest=json.loads((root/'testdata/4g/manifest.json').read_text())
+    if args.source_only:
+        lte=(root/'runtime/lte.json').read_bytes()
+        json.loads(lte)
+    else:
+        subprocess.run(['sha256sum','--quiet','-c','SHA256SUMS'],cwd=root,check=True)
+        sys.path.insert(0,str(root/'runtime'))
+        from sathex_decode import lte_config
+        manifest=json.loads((root/'testdata/4g/manifest.json').read_text())
+        lte=json.dumps(lte_config(manifest['segments'][0],'dci',100,1)).encode()
     with tempfile.TemporaryDirectory() as tmp:
         tmp=Path(tmp)
         (tmp/'ready.c').write_text('#include <stdio.h>\n#include <unistd.h>\nint main(void){puts("READY:'+args.version+'");fflush(stdout);for(;;)pause();}\n')
@@ -41,7 +47,7 @@ def main():
             add('sample',(tmp/'sample').read_bytes(),0o755)
             for name in ('lte_output_pipeline.py','spaceborne_nr.py','capture_schema.py'):
                 add('sathex/release/'+name,(root/'runtime'/name).read_bytes())
-            add('sathex/release/lte.json',json.dumps(lte_config(manifest['segments'][0],'dci',100,1)).encode())
+            add('sathex/release/lte.json',lte)
             add('sathex/release/nr.json',(root/'runtime/nr-n1-2130p15.json').read_bytes())
             add('sathex/release/job.py',(HERE/'spaceborne_capture_job.py').read_bytes())
         tag='sathex-release:'+args.version
