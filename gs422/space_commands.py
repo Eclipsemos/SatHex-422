@@ -18,12 +18,31 @@ def require(condition):
         raise CommandError(4)
 
 
-SHORT_CODES = frozenset((0x17, 0x13, 0x40, 0x41, 0x42, 0x43, 0x51, 0x52, 0x83))
+SHORT_CODES = frozenset((0x17, 0x13, 0x40, 0x41, 0x42, 0x43, 0x51, 0x52, 0x83, 0x81, 0x32, 0x50))
 REPLAY_TYPES = (0x11, 0x12, 0x13, 0x14, 0x20, 0x21, 0x22)
+
+
+def _capture(words):
+    require(len(words) == 6 and words[0] in (1, 2) and words[1] in (0, 1)
+            and words[2] in (1, 2, 3) and not any(words[3:]))
+    return 'capture_control', dict(enabled=words[0] == 1, storage=words[1], mode=words[2])
+
+
+def _storage_start(words):
+    require(len(words) == 6 and words[5] == 0)
+    return 'storage_start', dict(file_id=words[0], start_frame=int.from_bytes(words[1:3], 'little'),
+                                 frame_count=int.from_bytes(words[3:5], 'little'))
 
 
 def validate_short(code, words):
     require(len(words) == 6)
+    if code == 0x81:
+        require(words[0] <= 15 and not any(words[1:]))
+        return 'task_stop', {'task_id': words[0]}
+    if code == 0x32:
+        return _capture(words)
+    if code == 0x50:
+        return _storage_start(words)
     if code == 0x17:
         require(words[0] in (1, 2) and not any(words[1:]))
         return 'ordinary_gate', {'enabled': words[0] == 1}
@@ -74,8 +93,7 @@ def validate(message, *, split_gate=False):
         if code in (0x81, 0x85):
             require(not any(body[1:]))
             return ('task_stop' if code == 0x81 else 'task_pause'), {'task_id': body[0]}
-        require(body[0] in (1, 2) and body[1] in (0, 1) and body[2] in (1, 2, 3) and not any(body[3:]))
-        return 'capture_control', dict(enabled=body[0] == 1, storage=body[1], mode=body[2])
+        return _capture(body)
     if kind != 0x25:
         raise CommandError(3)
     if code == 0x40:
@@ -89,9 +107,7 @@ def validate(message, *, split_gate=False):
         require(start <= end and rate in (1, 2, 4) and reserved == 0)
         return 'playback_file', dict(file_id=file_id, start_frame=start, end_frame=end, rate=rate)
     if code == 0x50:
-        require(len(body) == 6 and body[5] == 0)
-        return 'storage_start', dict(file_id=body[0], start_frame=int.from_bytes(body[1:3], 'little'),
-                                     frame_count=int.from_bytes(body[3:5], 'little'))
+        return _storage_start(body)
     if code == 4:
         require(26 <= len(body) <= 537)
         length, reserved, file_size, frames, bitmap_size, index = struct.unpack_from('>IIIIIB', body)

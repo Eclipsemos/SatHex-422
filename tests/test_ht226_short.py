@@ -69,6 +69,30 @@ class ShortTests(unittest.TestCase):
         self.assertEqual(validate(Message(0x25,1,0x40,bytes.fromhex('0101')+bytes(14)))[0],'playback_link')
         self.assertEqual(validate(Message(0x25,1,0x41,bytes(12)+bytes((1,0,0))))[0],'playback_file')
 
+    def test_ground_frames_stop_capture_and_storage_route_before_version_check(self):
+        from unittest.mock import Mock
+        delegate = Mock(timeout=5)
+        delegate.execute.return_value = b'{}'
+        self.r.legacy.adapter.delegate = delegate
+        for wire, code, action, params in [
+            ('eb900008218101000000000000a309d7',0x81,'task_stop',{'task_id':1}),
+            ('eb9000082132020001000000005609d7',0x32,'capture_control',dict(enabled=False,storage=0,mode=1)),
+            ('eb9000082150070000030000007b09d7',0x50,'storage_start',dict(file_id=7,start_frame=0,frame_count=3)),
+        ]:
+            self.assertEqual(self.r.feed_control(bytes.fromhex(wire)),b'')
+            self.assertTrue(self.r.legacy.execute_next())
+            delegate.execute.assert_called_with(action,params)
+            body=Message.parse(Decoder().feed(self.r.feed_control(Message(0x15,9,0).wire()))[0]).body
+            self.assertEqual(body[3:7],bytes([code,3,0,0]))
+        self.short(0x50,bytes.fromhex('073412785600'))
+        delegate.execute.assert_called_with('storage_start',dict(file_id=7,start_frame=0x1234,frame_count=0x5678))
+        for code,words in [(0x81,[16,0,0,0,0,0]),(0x81,[1,1,0,0,0,0]),
+                           (0x32,[2,2,1,0,0,0]),(0x32,[2,0,0,0,0,0]),
+                           (0x32,[2,0,1,1,0,0]),(0x50,[7,0,0,3,0,1])]:
+            delegate.execute.reset_mock()
+            self.assertEqual(self.short(code,bytes(words),4)['exit'],4)
+            delegate.execute.assert_not_called()
+
     def test_latest_files_on_both_links(self):
         for n in REPLAY_TYPES:
             directory=self.pub/'replay'/f'{n:02X}'
