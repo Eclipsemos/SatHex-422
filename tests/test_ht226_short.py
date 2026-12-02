@@ -75,6 +75,10 @@ class ShortTests(unittest.TestCase):
         delegate.execute.return_value = b'{}'
         self.r.legacy.adapter.delegate = delegate
         for wire, code, action, params in [
+            ('eb900008218501000000000000a709d7',0x85,'task_pause',{'task_id':1}),
+            ('eb900008218700000000000000a809d7',0x87,'software_resume',{}),
+            ('eb900008218000000000000000a109d7',0x80,'software_stop',{}),
+            ('eb900008218400000000000000a509d7',0x84,'board_reboot',{}),
             ('eb900008218101000000000000a309d7',0x81,'task_stop',{'task_id':1}),
             ('eb9000082132020001000000005609d7',0x32,'capture_control',dict(enabled=False,storage=0,mode=1)),
             ('eb9000082150070000030000007b09d7',0x50,'storage_start',dict(file_id=7,start_frame=0,frame_count=3)),
@@ -92,6 +96,17 @@ class ShortTests(unittest.TestCase):
             delegate.execute.reset_mock()
             self.assertEqual(self.short(code,bytes(words),4)['exit'],4)
             delegate.execute.assert_not_called()
+
+    def test_management_short_reserved_fields_and_ota_channel(self):
+        from gs422.space_commands import SHORT_CODES
+        self.assertTrue(SHORT_CODES.isdisjoint((4,0x53,0x54,0x55,0x56)))
+        for code in (0x85,0x87,0x80,0x84):
+            for offset in range(6):
+                words=bytearray(6)
+                words[offset]=16 if offset==0 else 1
+                self.assertEqual(self.short(code,bytes(words),4)['exit'],4)
+            self.short(code,bytes(5),4)
+            self.short(code,bytes(7),4)
 
     def test_latest_files_on_both_links(self):
         for n in REPLAY_TYPES:

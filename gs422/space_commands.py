@@ -18,7 +18,7 @@ def require(condition):
         raise CommandError(4)
 
 
-SHORT_CODES = frozenset((0x17, 0x13, 0x40, 0x41, 0x42, 0x43, 0x51, 0x52, 0x83, 0x81, 0x32, 0x50))
+SHORT_CODES = frozenset((0x17, 0x13, 0x40, 0x41, 0x42, 0x43, 0x51, 0x52, 0x83, 0x81, 0x32, 0x50, 0x85, 0x87, 0x80, 0x84))
 REPLAY_TYPES = (0x11, 0x12, 0x13, 0x14, 0x20, 0x21, 0x22)
 
 
@@ -36,9 +36,12 @@ def _storage_start(words):
 
 def validate_short(code, words):
     require(len(words) == 6)
-    if code == 0x81:
+    if code in (0x80, 0x84, 0x87):
+        require(not any(words))
+        return K_EMPTY[code], {}
+    if code in (0x81, 0x85):
         require(words[0] <= 15 and not any(words[1:]))
-        return 'task_stop', {'task_id': words[0]}
+        return ('task_stop' if code == 0x81 else 'task_pause'), {'task_id': words[0]}
     if code == 0x32:
         return _capture(words)
     if code == 0x50:

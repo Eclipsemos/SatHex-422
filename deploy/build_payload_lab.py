@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.1.0~lab17'
+VERSION='0.1.0~lab18'
 
 
 def main():
