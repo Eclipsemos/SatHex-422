@@ -22,7 +22,7 @@ from .package_index import PackageIndex, ArchivedInput
 
 class DurableDemo(DemoDocker):
     FIELDS=('prefix','owned','slots','active','release','software','task','task_id',
-            'latest_completed','last_task_state','retained')
+            'latest_completed','last_task_state','retained','operator_stopped')
 
     def __init__(self,root,catalog,runner=None,*,publisher_key=None,profiles=None):
         import fcntl
@@ -66,6 +66,7 @@ class DurableDemo(DemoDocker):
         if set(slots)!={1,2}:raise ValueError('bad slots')
         for slot in slots.values():
             if slot is not None and slot not in self.catalog.values():raise ValueError('package no longer trusted')
+        state.setdefault('operator_stopped',None)  # lab16 and older had no stop-intent marker
         for key in self.FIELDS:setattr(self,key,state[key])
         self.slots=slots
 
@@ -117,7 +118,7 @@ class DurableDemo(DemoDocker):
                 if infos[self.task]['State'].get('Paused'):self.runner('unpause',self.task)
                 if infos[self.task]['State']['Running']:self.runner('stop','-t','2',self.task)
                 self.last_task_state=2
-            if self.software:
+            if self.software and self.software != self.operator_stopped:
                 self.runner('start',self.software)
                 self._health(self.software,self.release)
 
@@ -314,6 +315,8 @@ class DurableDemo(DemoDocker):
 
     def execute(self,action,parameters):
         with self.lock:
+            if action == 'software_stop' and self.software:
+                self.operator_stopped = self.software
             self._save('action')
             result=super().execute(action,parameters)
             self._save('idle')

@@ -78,9 +78,11 @@ class Scheduler:
                 raise CommandError(7)
             if self.pending or self.running:
                 raise CommandError(6)
+            if profile and any(words):
+                raise CommandError(4)  # Packaged captures have fixed decoder settings.
+            if profile or self.software.software:
+                self.software.ensure_algorithm_service()
             if profile:
-                if any(words):
-                    raise CommandError(4)  # Packaged captures have fixed decoder settings.
                 cid = self.software.create_capture_job(profile,task_id,words)
             else:
                 cid = self.software._create(image, 'algorithm', words=words)
@@ -133,6 +135,7 @@ class Scheduler:
                 break
             self.pending.pop(0)
             try:
+                self.software.ensure_algorithm_service()
                 if job.capture_profile:
                     job.cid = self.software.create_capture_job(job.capture_profile,job.task_id,(0,)*5)
                 else:
@@ -191,12 +194,12 @@ class Scheduler:
                     if self.software._state(job.cid).get('Paused'):
                         self.software.runner('unpause',job.cid)
                     self.software.runner('stop','-t','2',job.cid)
-                    if job.completion is not None:
-                        actual_exit = self.software._state(job.cid)['ExitCode']
-                        job.completion.set_result((8, {'task_id':ident,'app_exit':actual_exit}))
-                    del self.running[ident]
                     self._retire(job.cid)
+                    del self.running[ident]
                     self.completed, self.states[ident] = ident, 0
+                    if job.completion is not None:
+                        # The stop request owns this termination and its receipt.
+                        job.completion.cancel()
                     self._dispatch()
             elif action == 'software_stop':
                 self.pending.clear()

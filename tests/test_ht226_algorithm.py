@@ -101,6 +101,17 @@ class AlgorithmTests(unittest.TestCase):
             validate(Message(0x21,1,0x83,bytes.fromhex('010203040506')))
         self.assertEqual(validate(Message(0x21,1,0x83,bytes.fromhex('010002020000')))[0],'task_start')
 
+    def test_explicit_stop_returns_only_the_stop_receipt(self):
+        self.send([1,0,0,0,0,0])
+        self.sw.ensure_algorithm_service.assert_called_once()
+        self.assertEqual(self.poll(), b'\0')
+        self.rt.feed_control(encode(bytes.fromhex('2181010000000000')))
+        self.assertTrue(self.rt.legacy.execute_next())
+        receipt = self.poll()
+        self.assertEqual(receipt[3:7], bytes([0x81,3,0,0]))
+        self.assertEqual(self.poll(), b'\0')
+        self.assertEqual(self.jobs.telemetry()['TMG032'],0)
+
     def test_process_failure_returns_real_exit(self):
         self.send([1]*6)
         self.sw._state.return_value = {'Running':False,'ExitCode':17}

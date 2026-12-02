@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 from gs422.durable_demo import DurableDemo
 from gs422.space_commands import CommandError
 
@@ -31,6 +32,30 @@ class DurableTests(unittest.TestCase):
             b.close()
     def make(self,root,runner=None):
         return DurableDemo(root,{},runner=runner or (lambda *args:''))
+
+    def test_stop_intent_and_legacy_state_migration(self):
+        with tempfile.TemporaryDirectory() as root:
+            b=self.make(root)
+            try:
+                b.software='a'*64
+                b.owned=[b.software]
+                b._state=Mock(return_value={'Running':False})
+                b.runner=Mock()
+                b._health=Mock()
+                b.execute('software_stop',{})
+                saved=json.loads(b.state_path.read_text())['committed']
+                b._restore(saved)
+                with self.assertRaises(CommandError):b.ensure_algorithm_service()
+                b.runner.assert_called_once_with('stop','-t','2',b.software)
+                b.execute('software_resume',{})
+                self.assertIsNone(b.operator_stopped)
+                del saved['operator_stopped']
+                b._restore(saved)
+                b.runner.reset_mock()
+                b.ensure_algorithm_service()
+                b.runner.assert_called_once_with('start',b.software)
+                b._health.assert_called_with(b.software,b.release)
+            finally:b.close()
 
     def test_single_owner_and_persisted_identity(self):
         with tempfile.TemporaryDirectory() as root:

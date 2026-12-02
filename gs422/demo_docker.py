@@ -31,6 +31,7 @@ class DemoDocker:
         self.active = None
         self.release = 'UNCONFIGURED'
         self.software = None
+        self.operator_stopped = None
         self.task = None
         self.task_id = 0
         self.latest_completed = 0
@@ -72,6 +73,22 @@ class DemoDocker:
             raise
         return cid
 
+    def ensure_algorithm_service(self):
+        with self.lock:
+            cid = self.software
+            if not cid or cid == self.operator_stopped:
+                raise CommandError(7)
+            state = self._state(cid)
+            if state.get('Paused'):
+                raise CommandError(7)
+            if not state['Running']:
+                self.runner('start',cid)
+                try:
+                    self._health(cid,self.release)
+                except Exception:
+                    self.runner('stop','-t','2',cid)
+                    raise
+
     def create_capture_job(self, profile, task_id, words):
         # The decoder comes from the pinned preloaded image. Its application
         # code/config volume belongs to the currently health-checked OTA slot.
@@ -105,8 +122,8 @@ class DemoDocker:
         deadline = time.monotonic() + 2
         while time.monotonic() < deadline:
             state = self._state(cid)
-            logs = self.runner('logs', '--tail', '4', cid)
-            if state['Running'] and 'READY:' + release in logs:
+            logs = self.runner('logs', '--since', state['StartedAt'], '--tail', '4', cid)
+            if state['Running'] and 'READY:' + release in logs.splitlines():
                 return
             if not state['Running']:
                 raise CommandError(8)
@@ -205,10 +222,13 @@ class DemoDocker:
                     self.runner('stop', '-t', '2', self.task)
                     self.last_task_state = 0
                 self.runner('stop', '-t', '2', self.software)
+                self.operator_stopped = self.software
             elif action == 'software_resume':
                 if not self.software:
                     raise CommandError(7)
                 self.runner('start', self.software)
+                self._health(self.software,self.release)
+                self.operator_stopped = None
                 if self.task and self._state(self.task).get('Paused'):
                     self.runner('unpause', self.task)
             else:

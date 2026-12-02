@@ -249,6 +249,8 @@ class Controller:
                 data = self.adapter.execute(action, parameters)
             if isinstance(data, Future):
                 def finished(future):
+                    if future.cancelled():
+                        return
                     error, detail = future.result()
                     self._result(message, 5 if error else 3, error, json.dumps(detail).encode())
                 data.add_done_callback(finished)
