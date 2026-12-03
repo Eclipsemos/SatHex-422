@@ -27,6 +27,8 @@ class Measurements:
             if not isinstance(config[name],str) or not Path(config[name]).is_absolute():raise ValueError('absolute path required')
         for name in ('voltage','power'):
             source=config[name]
+            if name == 'power' and source == {'source':'houmo_board_power'}:
+                continue
             if source is not None:
                 provisional = (name == 'voltage' and source == {
                         'path':'/sys/bus/i2c/devices/4-0040/vin', 'divisor':1000,
@@ -63,13 +65,16 @@ class Measurements:
         values=dict(tmg.INVALID)
         values['TMG007']=self._npu_temp()
         for name,field in (('voltage','TMG034'),('power','TMG005')):
-            if c[name] is not None:
+            if c[name] is not None and 'path' in c[name]:
                 values[field]=self._scaled(c[name]['path'],c[name]['divisor'],field)
         try:
             p=subprocess.run([c['smi'],'-a'],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL,timeout=2,text=True)
             if p.returncode==0 and len(p.stdout)<=262144:
-                temperature,_=parse_smi(p.stdout,c['card'])
+                temperature,power_mw=parse_smi(p.stdout,c['card'],card_power=True)
+                if power_mw is not None and c['power'] == {'source':'houmo_board_power'}:
+                    try:values['TMG005']=tmg.raw_value('TMG005',power_mw/1000)
+                    except ValueError:pass
                 if temperature is not None:values['TMG006']=tmg.raw_value('TMG006',temperature/100)
         except (OSError,ValueError,subprocess.SubprocessError):pass
         return {'source':'measured','monotonic':time.monotonic(),'values':values}

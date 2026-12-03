@@ -18,6 +18,9 @@ RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
+StateDirectory=gs422-smi
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/gs422-smi
 Environment=PYTHONDONTWRITEBYTECODE=1
 
 [Install]

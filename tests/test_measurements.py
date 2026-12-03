@@ -60,6 +60,18 @@ class MeasurementsTests(unittest.TestCase):
                 values=Measurements(c).sample()['values']
             self.assertEqual((values['TMG006'],values['TMG007'],values['TMG034'],values['TMG005']),(52,49,1253,1000))
 
+    def test_board_power_and_temperature_follow_selected_card(self):
+        with tempfile.TemporaryDirectory() as root:
+            c=self.config(root)
+            c['power']={'source':'houmo_board_power'}
+            text=('device0 detail infos\nTemperature :\n Core0 : 47.6 C\n DDR4 : 48.6 C\n Board_Power : 5.41 W\n'
+                  'device1 detail infos\nTemperature :\n Core0 : 60 C\n Board_Power : 9.20 W\n')
+            for card,expected in [(0,(541,49)),(1,(920,60)),(2,(65535,255))]:
+                c['card']=card
+                with patch('gs422.measurements.subprocess.run',return_value=subprocess.CompletedProcess([],0,text)):
+                    v=Measurements(c).sample()['values']
+                self.assertEqual((v['TMG005'],v['TMG006']),expected)
+
     def test_unverified_clock_scale_and_invalid_measurement_refused(self):
         with tempfile.TemporaryDirectory() as root:
             c=self.config(root);c['utc_verified']=False

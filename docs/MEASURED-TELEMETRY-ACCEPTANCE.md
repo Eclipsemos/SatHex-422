@@ -1,5 +1,7 @@
 # 真实测量与无效值遥测验收
 
+2026-12-03：新板配置 `power={"source":"houmo_board_power"}`。TMG005 读取所选后摩卡的 Board_Power，按 0.01 W 编码；TMG006 读取同卡温度项中的最高值，按整摄氏度编码。hm_smi 的 HOME 位于 systemd 管理的 /var/lib/gs422-smi，以便在 ProtectHome 和 ProtectSystem 保护下写入工具日志。
+
 2026-11-26 确认：TMG006 专指外接算力卡，TMG007 取 RK3588 内置 NPU 热区。两者分别采集，分别上报缺测。
 
 | 字段 | 有效量 | 无效原码 | 接收端解释 |
