@@ -1,0 +1,22 @@
+[Unit]
+Description=SatHex configured measurement snapshot producer
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=5
+ExecStart=/usr/bin/gs422-measurements-lab --config /etc/gs422-measurements-lab.json --output /run/sathex-measurements.json
+User=root
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+StateDirectory=gs422-smi
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/gs422-smi
+ProtectSystem=strict
+ReadWritePaths=/run
+PrivateTmp=true
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+[Install]
+WantedBy=multi-user.target

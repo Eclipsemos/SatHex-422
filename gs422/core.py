@@ -184,7 +184,7 @@ def scaled(value, divisor):
         return None
 
 
-def parse_smi(text, card):
+def parse_smi(text, card, *, card_power=False):
     """Highest selected-card temperature; tool's power value, never a card sum."""
     selected = False
     in_temperature = False
@@ -204,7 +204,7 @@ def parse_smi(text, card):
             elif line.strip():
                 in_temperature = False
         power = re.fullmatch(r"\s*(?:Board_Power|Total_Power)\s*:\s*(\d+(?:\.\d+)?)\s*W\s*", line)
-        if power:
+        if power and (not card_power or (selected and line.strip().startswith("Board_Power"))):
             powers.append(scaled(power[1], Decimal("0.001")))
     temperature = max(temperatures) if temperatures and None not in temperatures else None
     power = powers[0] if powers and None not in powers and len(set(powers)) == 1 else None
